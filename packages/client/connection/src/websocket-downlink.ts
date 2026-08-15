@@ -138,16 +138,20 @@ export class WebSocketDownlinks {
 }
 
 /**
- * Reject an untrusted upgrade before protocol negotiation.
+ * Reject an upgrade before protocol negotiation: untrusted authorities get
+ * the trust fence's 403, an unpaired remote client the pairing gate's 401.
  * @param socket - Raw HTTP socket that remains owned by the caller.
+ * @param status - HTTP status line code.
+ * @param reason - plain-text body.
  */
-export function rejectWebSocketUpgrade(socket: Duplex): void {
+export function rejectWebSocketUpgrade(socket: Duplex, status = 403, reason = 'forbidden'): void {
+  const phrase = status === 401 ? 'Unauthorized' : status === 403 ? 'Forbidden' : 'Rejected'
   socket.end([
-    'HTTP/1.1 403 Forbidden',
+    `HTTP/1.1 ${String(status)} ${phrase}`,
     'Connection: close',
     'Content-Type: text/plain; charset=utf-8',
-    'Content-Length: 9',
+    `Content-Length: ${String(Buffer.byteLength(reason))}`,
     '',
-    'forbidden',
+    reason,
   ].join('\r\n'))
 }

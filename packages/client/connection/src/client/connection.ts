@@ -1,4 +1,10 @@
 import type { HostDescription, IApiClient, HostFrame, MuxFrame, RpcRequest } from './api.ts'
+import { HttpStatusError } from './api.ts'
+
+/** Whether a transport rejection is a permanent refusal: pairing gate or trust fence. */
+function isUnauthorizedError(error: unknown): boolean {
+  return error instanceof HttpStatusError && (error.status === 401 || error.status === 403)
+}
 
 /** Reconnect/backoff tunables (deployment-varying — no hardcoded tunables; these become the
  *  future `ctx.connection` plugin's Config). All fields optional; defaults below. */
@@ -36,8 +42,11 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /** Coarse connection state for the UI: 'connected' after each generation's handshake,
- *  'reconnecting' the moment the generation fails (covers the whole backoff+retry span). */
-export type ConnectionState = 'connected' | 'reconnecting'
+ *  'reconnecting' the moment the generation fails (covers the whole backoff+retry span),
+ *  and the terminal 'unauthorized' when the host permanently refuses this browser
+ *  (pairing-gate 401 or trust-fence 403) — no backoff can repair a refusal, so
+ *  the controller stops instead of retrying forever. */
+export type ConnectionState = 'connected' | 'reconnecting' | 'unauthorized'
 
 /** Frame sink callbacks: the Controller owns the physical streams; business dispatch belongs to
  *  SessionManager. */
@@ -153,8 +162,17 @@ export class ConnectionController {
         if (this.isGenerationActive(ac)) {
           this.callSink(() => { this.sinks.onConnected?.(descriptionResult.value) })
         }
-      } catch {
-        // Transport failure: treat as generation failure, fall through to the shared backoff.
+      } catch (error) {
+        // A permanent refusal is not a connectivity fault: no backoff can
+        // repair it, so stop in the terminal state instead of retrying
+        // forever. Everything else is a generation failure that falls
+        // through to the shared backoff.
+        if (isUnauthorizedError(error)) {
+          if (!ac.signal.aborted) ac.abort()
+          this.emitState('unauthorized')
+          this.running = false
+          return
+        }
         if (!ac.signal.aborted) ac.abort()
       }
 

@@ -58,6 +58,7 @@ export const apply = ctx => globalThis.__webStartupApply(ctx)
     "    host: !!js ctx.webStartup.host ?? '127.0.0.1'",
     '    port: !!js ctx.webStartup.port ?? 3080',
     '    trustedHosts: !!js ctx.webStartup.trustedHosts',
+    '    remoteAuth: !!js ctx.webStartup.remoteAuth',
     '- id: provider',
     `  name: ${pathToFileURL(join(dir, 'provider.mjs')).href}`,
     '',
@@ -97,6 +98,7 @@ describe('web command-line provider', () => {
       host: '127.0.0.1',
       port: 8080,
       trustedHosts: ['lab.internal', 'lab-2.internal', '10.0.0.9'],
+      remoteAuth: false,
     })
     expect(observed.readerConfig).toEqual(values)
     expect(observed.exits).toEqual([])
@@ -104,12 +106,24 @@ describe('web command-line provider', () => {
 
   it('leaves deployment values to each consumer when flags omit them', async () => {
     const { values, observed } = await bootProvider([])
-    expect(values).toEqual({ trustedHosts: [] })
+    expect(values).toEqual({ trustedHosts: [], remoteAuth: false })
     expect(observed.readerConfig).toEqual({
       host: '127.0.0.1',
       port: 3080,
       trustedHosts: [],
+      remoteAuth: false,
     })
+  })
+
+  it('accepts the all-interfaces host when the pairing gate is requested', async () => {
+    const { values, observed } = await bootProvider(['--host', '0.0.0.0', '--remote-auth'])
+    expect(values).toEqual({ host: '0.0.0.0', trustedHosts: [], remoteAuth: true })
+    expect(observed.exits).toEqual([])
+  })
+
+  it('publishes the pairing flag without changing the bind host', async () => {
+    const { values } = await bootProvider(['--remote-auth'])
+    expect(values).toEqual({ trustedHosts: [], remoteAuth: true })
   })
 
   it('prints its own help and leaves the consumer pending', async () => {
@@ -129,9 +143,9 @@ describe('web command-line provider', () => {
     expect(observed.exits).toEqual([1])
   })
 
-  it('rejects the intentionally unsupported all-interfaces host before the consumer activates', async () => {
+  it('rejects the all-interfaces host without the pairing gate before the consumer activates', async () => {
     const { values, observed } = await bootProvider(['--host', '0.0.0.0'])
-    expect(observed.out).toContain('--host 0.0.0.0 is intentionally not supported yet for safety: it would expose remote code execution to the network; use 127.0.0.1 instead')
+    expect(observed.out).toContain('--host 0.0.0.0 requires --remote-auth for safety')
     expect(values).toBeUndefined()
     expect(observed.readerConfig).toBeUndefined()
     expect(observed.exits).toEqual([1])

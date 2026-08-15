@@ -11,6 +11,7 @@
  * deployment-derived LAN IP literals, or a declared `trustedHosts` authority.
  * Network reachability and authentication stay out of scope: binding policy
  * belongs to the webserver config, and this fence is not an auth layer.
+ * @module @deepseek-ai/dsh-web-trust/api-request-trust
  */
 
 import type { IncomingHttpHeaders } from 'node:http'

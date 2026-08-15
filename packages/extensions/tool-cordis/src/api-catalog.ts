@@ -964,6 +964,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'remoteAuth',
+    summary: 'The remote pairing gate service.',
+    description: 'The remote pairing gate service. Owns the pairing code, the failure lockout windows, the `/pair` route, and the cookie-token verification the `/api` transport consults. All token state is stateless HMAC plus in-memory bookkeeping: a restart revokes nothing but requires re-pairing only for a new code when the old one expired.',
+    methods: [
+      {
+        signature: 'isAuthorized(request: { headers: IncomingHttpHeaders | Headers }): boolean',
+        description: 'Decide whether one request carries a valid session cookie. Disabled gate authorizes everything; an enabled one requires the cookie token to verify against the secret and to be unexpired.',
+        parameters: [{ name: 'request', description: 'header-bearing request facts (Node or Fetch).' }],
+        returns: 'true when the request may pass the transport\'s authorization check.',
+      },
+    ],
+  },
+  {
     key: 'sandbox',
     summary: 'Abstract process-sandbox service.',
     description: 'Abstract process-sandbox service. confine must return enforcing argv or fail closed at wrap or runner-execution time; silent unconfined passthrough is forbidden. Functional probes arbitrate multi-runner chains and may be skipped for a sole candidate, whose own refusal remains the fail-closed end.',

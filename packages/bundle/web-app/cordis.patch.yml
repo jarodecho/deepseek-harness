@@ -135,6 +135,17 @@
         surfaceContext: true
         trustedHosts: !!js ctx.webStartup.trustedHosts
 
+    # Phone pairing gate for non-loopback (LAN/tunnel) clients: serves /pair
+    # and owns the cookie check the connection row consults. Enabled by the
+    # --remote-auth flag; the signing secret comes from DSH_REMOTE_SECRET.
+    - id: remote-auth
+      name: '@deepseek-ai/dsh-host-remote-auth'
+      inject: [webStartup, webRuntime, webServer]
+      config:
+        enabled: !!js ctx.webStartup.remoteAuth
+        secret: !!js process.env.DSH_REMOTE_SECRET
+        trustedHosts: !!js ctx.webRuntime.trustedHosts
+
     # The client-plugin reload chain, always mounted: it is idle until a
     # rebuild watcher (pnpm run dev:web) actually rewrites client bundles. It
     # is a row rather than a child of web-runtime because its node half is a

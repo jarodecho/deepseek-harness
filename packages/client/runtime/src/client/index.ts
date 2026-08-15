@@ -165,6 +165,13 @@ declare module '@deepseek-ai/cordis' {
      * @mode emit
      */
     'connection/reset'(): void
+    /**
+     * The host permanently refused this browser: the pairing gate answered
+     * 401 (or the trust fence 403) and the controller stopped retrying. The
+     * shell owns the recovery surface (/pair).
+     * @mode emit
+     */
+    'connection/unauthorized'(): void
   }
   interface Context {
     slots: import('./slots.ts').SlotRegistry
@@ -226,6 +233,10 @@ export function apply(ctx: Context): void {
       // the only safe moment to drop generation-scoped interaction state.
       if (state === 'reconnecting') {
         sessions.handleDisconnected()
+      }
+      if (state === 'unauthorized') {
+        sessions.handleDisconnected()
+        ctx.emit('connection/unauthorized')
       }
     },
   })

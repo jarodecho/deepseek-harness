@@ -514,6 +514,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Plain node:http carrier: named-route registry, index transform taps, and the static dist fallback; web-transport plugins register their own routes.',
   },
   {
+    key: 'remoteAuth',
+    pkg: 'remote-auth',
+    title: 'Remote pairing gate',
+    mode: 'core',
+    consumers: ['connection'],
+    note: 'Phone pairing authentication for non-loopback Web access: mints the boot pairing code, serves the /pair exchange under the trust fence, and answers the cookie check the connection transport consults after that fence.',
+  },
+  {
     key: 'clientModules',
     pkg: 'modules',
     title: 'Client plugin graph host',

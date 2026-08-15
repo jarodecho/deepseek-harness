@@ -410,7 +410,7 @@ export interface ConnectionConfig {
 }
 ```
 
-Source: [`packages/client/connection/src/index.ts:50`](../packages/client/connection/src/index.ts)
+Source: [`packages/client/connection/src/index.ts:52`](../packages/client/connection/src/index.ts)
 
 <a id="deepseek-aidsh-client-hmr"></a>
 
@@ -784,6 +784,34 @@ export interface Config {
 ```
 
 Source: [`packages/host/frontend-static/src/index.ts:28`](../packages/host/frontend-static/src/index.ts)
+
+<a id="deepseek-aidsh-host-remote-auth"></a>
+
+## `@deepseek-ai/dsh-host-remote-auth`
+
+```ts config-catalog
+/** Deployment config: enablement, the signing secret, and pairing/lockout tunables. */
+export interface Config {
+  /** Mount the pairing gate; without this the service registers nothing and authorizes everything. */
+  enabled?: boolean
+  /**
+   * HMAC signing secret, at least {@link MIN_SECRET_LENGTH} characters.
+   * Required when enabled; the composition supplies it (e.g. from the
+   * DSH_REMOTE_SECRET environment variable). Never logged.
+   */
+  secret?: string
+  /** Non-loopback authorities the deployment serves, validated like the connection plugin's fence entries. */
+  trustedHosts?: string[]
+  /** Pairing code lifetime in minutes, counted from boot. */
+  pairingTtlMinutes?: number
+  /** Session cookie/token lifetime in hours, counted from each successful exchange. */
+  sessionTtlHours?: number
+  /** Failed exchanges allowed per client address inside one pairing window before lockout. */
+  maxPairAttempts?: number
+}
+```
+
+Source: [`packages/host/remote-auth/src/index.ts:45`](../packages/host/remote-auth/src/index.ts)
 
 <a id="deepseek-aidsh-host-webserver"></a>
 
@@ -3149,3 +3177,4 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 - `@deepseek-ai/dsh-typert-generator` ([`packages/typert/generator/src/index.ts`](../packages/typert/generator/src/index.ts))
 - `@deepseek-ai/dsh-typert-protocol` ([`packages/typert/protocol/src/index.ts`](../packages/typert/protocol/src/index.ts))
 - `@deepseek-ai/dsh-typert-registry` ([`packages/typert/registry/src/index.ts`](../packages/typert/registry/src/index.ts))
+- `@deepseek-ai/dsh-web-trust` ([`packages/util/web-trust/src/index.ts`](../packages/util/web-trust/src/index.ts))

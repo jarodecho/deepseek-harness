@@ -132,4 +132,12 @@ describe('wire event bridge', () => {
     bench.sinks?.onConnected?.(description) // second generation after a reconnect
     expect(resets).toBe(2)
   })
+
+  it('broadcasts connection/unauthorized on a permanent-refusal transition', async () => {
+    const bench = await mount()
+    let unauthorized = 0
+    bench.ctx.on('connection/unauthorized', () => { unauthorized++ })
+    bench.sinks?.onStateChange?.('unauthorized')
+    expect(unauthorized).toBe(1)
+  })
 })

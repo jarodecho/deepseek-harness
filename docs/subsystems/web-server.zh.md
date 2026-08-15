@@ -54,6 +54,25 @@ interface Config {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — this section is byte-identical in both language sides of the page. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxremoteauth--remoteauth"></a>
+
+### `ctx.remoteAuth` — `RemoteAuth`
+
+The remote pairing gate service. Owns the pairing code, the failure lockout windows, the `/pair` route, and the cookie-token verification the `/api` transport consults. All token state is stateless HMAC plus in-memory bookkeeping: a restart revokes nothing but requires re-pairing only for a new code when the old one expired.
+
+```ts cordis-catalog
+/**
+ * Decide whether one request carries a valid session cookie. Disabled
+ * gate authorizes everything; an enabled one requires the cookie token to
+ * verify against the secret and to be unexpired.
+ * @param request - header-bearing request facts (Node or Fetch).
+ * @returns true when the request may pass the transport's authorization check.
+ */
+isAuthorized(request: { headers: IncomingHttpHeaders | Headers }): boolean
+```
+
+Source: [`packages/host/remote-auth/src/index.ts:108`](../../packages/host/remote-auth/src/index.ts)
+
 <a id="ctxwebserver--webserver"></a>
 
 ### `ctx.webServer` — `WebServer`

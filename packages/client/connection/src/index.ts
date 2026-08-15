@@ -1,13 +1,15 @@
 /** Host HTTP bridge for browser-client RPC. */
+import type { IncomingHttpHeaders } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-attachment'
+import type RemoteAuth from '@deepseek-ai/dsh-host-remote-auth'
 // Activates the webServer Context merge used below.
 import type { WebRoute, WebUpgradeRoute } from '@deepseek-ai/dsh-host-webserver'
 import { toFetchHandler } from '@deepseek-ai/dsh-host-apiproxy'
 import { API_PATH, HOST_EVENTS_PATH, MUX_EVENTS_PATH } from './api-path.ts'
 import { bridge, DEFAULT_MAX_REQUEST_BODY_BYTES } from './http-bridge.ts'
-import { assertTrustedAuthority, isTrustedApiRequest } from './api-request-trust.ts'
+import { assertTrustedAuthority, isLoopbackHostname, isTrustedApiRequest } from '@deepseek-ai/dsh-web-trust'
 import { HostConnectionService } from './rpc-host.ts'
 import { rejectWebSocketUpgrade, WebSocketDownlinks } from './websocket-downlink.ts'
 
@@ -121,9 +123,11 @@ const PRIVILEGED_METHODS = new Set([
 /**
  * Mounts the API gateway under the browser transport prefix. Every request on
  * the prefix passes the browser-trust fence first (DNS-rebinding and
- * cross-site defense — [api-request-trust](./api-request-trust.ts));
+ * cross-site defense — [api-request-trust](../../../util/web-trust/src/api-request-trust.ts));
  * privileged methods additionally pass it with an empty trust list, which
- * pins them to loopback.
+ * pins them to loopback. When the [remote pairing gate](../../../host/remote-auth/README.md)
+ * is mounted and enabled, a non-loopback request must also carry a valid
+ * pairing cookie, or the transport answers 401 before any RPC dispatch.
  * @param ctx - Host plugin context.
  * @param config - resolved plugin config (schema defaults applied).
  */
@@ -136,6 +140,23 @@ export function apply(ctx: Context, config?: ConnectionConfig): void {
   for (const entry of trustedHosts) assertTrustedAuthority(entry)
   if (ctx.get('apiProxy') !== undefined) assertImageBodyCapacity(ctx, maxRequestBodyBytes)
   const connection = new HostConnectionService(ctx, trustedHosts)
+  // The pairing gate is optional: absent or disabled, every request passes
+  // the authorization check. The service is read per request — it may be
+  // provided by a sibling entry whose fiber activates after this one, so a
+  // capture at apply time would observe a gate that is not mounted yet.
+  // Loopback stays exempt so the machine's own browser never pairs.
+  const isRemoteUnauthorized = (headers: IncomingHttpHeaders | Headers): boolean => {
+    const remoteAuth: RemoteAuth | undefined = ctx.get('remoteAuth')
+    if (remoteAuth === undefined || !remoteAuth.enabled) return false
+    const rawHost = headers instanceof Headers ? headers.get('host') ?? '' : typeof headers.host === 'string' ? headers.host : ''
+    try {
+      if (isLoopbackHostname(new URL(`http://${rawHost}`).hostname)) return false
+    } catch {
+      // Unparsable Host: the fence already refused it; the gate never widens.
+      return true
+    }
+    return !remoteAuth.isAuthorized({ headers })
+  }
   const fetchHandler = connection.createSharedFetchHandler(API_PATH, {
     async fetch(request) {
       const pathname = new URL(request.url).pathname
@@ -146,6 +167,9 @@ export function apply(ctx: Context, config?: ConnectionConfig): void {
         && PRIVILEGED_METHODS.has(method)
         && !isTrustedApiRequest(request, [])) {
         return new Response('forbidden', { status: 403 })
+      }
+      if (isRemoteUnauthorized(request.headers)) {
+        return new Response('unauthorized', { status: 401 })
       }
       if (request.method === 'GET' && (pathname === MUX_EVENTS_PATH || pathname === HOST_EVENTS_PATH)) {
         return new Response('upgrade required', {
@@ -183,6 +207,10 @@ export function apply(ctx: Context, config?: ConnectionConfig): void {
         handler: (req, socket, head) => {
           if (!isTrustedApiRequest(req, trustedHosts)) {
             rejectWebSocketUpgrade(socket)
+            return
+          }
+          if (isRemoteUnauthorized(req.headers)) {
+            rejectWebSocketUpgrade(socket, 401, 'unauthorized')
             return
           }
           return handle(req, socket, head)

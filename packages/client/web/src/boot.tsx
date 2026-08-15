@@ -167,6 +167,17 @@ export class AppWebEntry {
     // is a guaranteed loud failure — correct as a tripwire, never as a path.
     loader.internal = this.modules as never
 
+    // Pairing-gate refusal: the host permanently rejected this browser. The
+    // /pair page owns recovery — a successful exchange 303s back to the app
+    // with the cookie set. Non-http transports (file:// shells) have no
+    // pairing page and keep whatever local failure surface they own.
+    ctx.on('connection/unauthorized', () => {
+      const location = globalThis.location
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        location.replace('/pair')
+      }
+    })
+
     // Status projection: AppRoot displays fiber truth. Every internal/status
     // transition under an entry re-projects that entry's row from its ROOT
     // fiber (child plugin fibers share the same entry).

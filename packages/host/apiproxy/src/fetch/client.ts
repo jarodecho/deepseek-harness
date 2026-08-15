@@ -10,6 +10,23 @@ import type { ApiProxy, HostFrame, MuxFrame } from '../api/index.ts'
 import type { RequestPayload, ResponseValue, RpcMethodMap } from '../api/rpc-map.ts'
 import type { ClientRequest, ClientResponse, RpcMessage, RpcReceipt, RpcRequest, RpcResponse, ServerRequest } from '../api/rpc.ts'
 import { RpcId } from '../api/rpc.ts'
+
+/**
+ * Transport rejection carrying the HTTP status, so a consumer can distinguish
+ * terminal refusals (the pairing gate's 401, the trust fence's 403) from
+ * transient connectivity loss. The message keeps the former wording so
+ * existing log parsing does not change meaning.
+ */
+export class HttpStatusError extends Error {
+  /**
+   * @param status - the HTTP status the carrier received.
+   * @param path - the requested pathname.
+   */
+  constructor(readonly status: number, path: string) {
+    super(`transport failure for ${path}: HTTP ${String(status)}`)
+    this.name = 'HttpStatusError'
+  }
+}
 import type { Wire } from '../api/rpc.schema.ts'
 import { rpcReceiptSchema, serverRequestSchema, serverResponseSchema } from '../api/rpc.schema.ts'
 import { hostFrameSchema, muxFrameSchema } from '../api/events.schema.ts'
@@ -321,7 +338,7 @@ export abstract class AbstractApiClient implements IApiClient {
       body: JSON.stringify(body),
       ...requestSignal === undefined ? {} : { signal: requestSignal },
     })
-    if (!response.ok) throw new Error(`transport failure for ${path}: HTTP ${response.status}`)
+    if (!response.ok) throw new HttpStatusError(response.status, path)
     return response
   }
 
@@ -373,7 +390,7 @@ export abstract class AbstractApiClient implements IApiClient {
     onOpen?: () => void,
   ): AsyncGenerator<RpcRequest<F>> {
     const response = await this.doFetch(new URL(path, this.resolveBase()), { signal })
-    if (!response.ok || response.body === null) throw new Error(`transport failure for ${path}: HTTP ${response.status}`)
+    if (!response.ok || response.body === null) throw new HttpStatusError(response.status, path)
     onOpen?.()
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
