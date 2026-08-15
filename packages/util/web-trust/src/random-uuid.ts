@@ -1,4 +1,10 @@
-/** Browser-safe UUID generation for client-side wire correlation. */
+/**
+ * Browser-safe UUID generation for client-side wire and draft correlation.
+ * `crypto.randomUUID()` exists only in secure contexts (HTTPS or loopback),
+ * so a phone browsing a LAN deployment over plain HTTP never sees it; this
+ * helper works on every origin through `crypto.getRandomValues()`.
+ * @module @deepseek-ai/dsh-web-trust/random-uuid
+ */
 
 /**
  * Generate an RFC 4122 version 4 UUID without requiring a secure context.

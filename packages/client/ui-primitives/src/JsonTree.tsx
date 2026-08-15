@@ -9,6 +9,7 @@ import type {
 import { IconCheckOutline16, IconCopyOutline16 } from './icons/index.tsx'
 import { Menu } from './Menu.tsx'
 import type { MenuEntry } from './Menu.tsx'
+import { writeClipboard } from './clipboard.ts'
 import css from './JsonTree.module.css'
 
 const OBJECT_PREVIEW_LIMIT = 4
@@ -530,12 +531,10 @@ export function JsonTree({
   const copy = async (mode: 'json' | 'path' | 'prettyJson' | 'value') => {
     /* v8 ignore next -- copy controls only render while their target exists. */
     if (copyTarget === undefined) return
-    try {
-      await navigator.clipboard.writeText(copyText(copyTarget, mode))
-      setCopyState('copied')
-    } catch {
-      setCopyState('failed')
-    }
+    // writeClipboard falls back to execCommand on insecure origins (phone
+    // browsers over plain-HTTP LAN), where navigator.clipboard is absent.
+    const accepted = await writeClipboard(copyText(copyTarget, mode))
+    setCopyState(accepted ? 'copied' : 'failed')
     if (resetTimer.current !== undefined) clearTimeout(resetTimer.current)
     resetTimer.current = setTimeout(() => { setCopyState('idle') }, 1_500)
   }
