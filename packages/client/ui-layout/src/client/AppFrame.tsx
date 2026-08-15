@@ -9,19 +9,26 @@
  * entries retain identity. Pure component: everything arrives
  * through the three framework shares — zero cordis or framework imports,
  * zero self-made hooks.
+ *
+ * Below STACK_BREAKPOINT the frame stacks: the center column fills the
+ * viewport, and the sidebar/details become overlay drawers that slide over it
+ * with a shared mask. The mask click and Escape close any open drawer.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
-import { computeColumns, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_DEFAULT } from './columns.ts'
+import type { PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import {
+  computeColumns, DETAILS_MAX, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_DEFAULT, SIDEBAR_MAX, STACK_BREAKPOINT,
+} from './columns.ts'
 import type { createLayoutStore } from './stores.ts'
 import css from './AppFrame.module.css'
 
-/** Full composed props: runtime share + child-slot render share + store share. */
+/** Full composed props: runtime share + child-slot render share + store share + locale seat. */
 export type AppFrameProps =
   & PropsRuntime<'root'>
   & PropsRenderSlots<'sidebar' | 'conversation' | 'details' | 'shell.overlay'>
   & PropsStore<ReturnType<typeof createLayoutStore>>
+  & PropsLocale<'layout'>
 
 /** Center column grid item (session-body building block). */
 function CenterColumn(props: { children?: ReactNode }) {
@@ -29,8 +36,12 @@ function CenterColumn(props: { children?: ReactNode }) {
 }
 
 /** Details column grid item; width 0 keeps the subtree mounted (never unmount on close). */
-function DetailsColumn(props: { children?: ReactNode }) {
-  return <div className={css.detailsCol}>{props.children}</div>
+function DetailsColumn(props: { children?: ReactNode; width?: number }) {
+  return (
+    <div className={css.detailsCol} style={props.width === undefined ? undefined : { width: props.width }}>
+      {props.children}
+    </div>
+  )
 }
 
 /**
@@ -89,6 +100,7 @@ export function AppFrame({
   useSessions,
   actions,
   renderSlot,
+  t,
 }: AppFrameProps) {
   const panels = useStore(s => s)
   const detailsSession = useSessions((s) => {
@@ -134,6 +146,9 @@ export function AppFrame({
   // (or the default when the wide preference is closed) and the center
   // absorbs the squeeze.
   const narrow = viewport < SIDEBAR_AUTO_COLLAPSE
+  // Below the stack breakpoint the side-by-side grid is impossible: center
+  // fills the frame and the two panels become overlay drawers.
+  const stacked = viewport < STACK_BREAKPOINT
   useEffect(() => { actions.setNarrow(narrow) }, [actions, narrow])
   const sidebarCollapsed = narrow ? !panels.narrowExpanded : panels.sidebar === 0
   const sidebarPreference = sidebarCollapsed
@@ -142,6 +157,15 @@ export function AppFrame({
   const cols = computeColumns(viewport, sidebarPreference, detailsSession === undefined ? 0 : panels.details)
   const colsRef = useRef(cols)
   colsRef.current = cols
+
+  // Stacked drawer states: the sidebar drawer rides narrowExpanded (the same
+  // override toggleSidebar flips), the details drawer rides the open details
+  // preference. Drawer widths scale with the viewport and cap at the panel
+  // contract ceilings.
+  const sidebarOpen = stacked && panels.narrowExpanded
+  const detailsOpen = stacked && detailsSession !== undefined && panels.details > 0
+  const sidebarDrawerWidth = Math.round(Math.min(SIDEBAR_MAX, viewport * 0.85))
+  const detailsDrawerWidth = Math.round(Math.min(DETAILS_MAX, viewport * 0.9))
 
   // The drag base is the rendered width captured at drag start (grabbing a
   // concession-clamped panel must not jump back to the stored preference);
@@ -161,25 +185,49 @@ export function AppFrame({
     actions.setDetails(detailsBase.current - dx)
   }, [actions])
 
+  // Drawer dismissal: mask click and Escape close whichever drawer is open.
+  const closeDrawers = useCallback(() => {
+    if (sidebarOpen) actions.toggleSidebar()
+    if (detailsOpen) actions.closeDetails()
+  }, [actions, sidebarOpen, detailsOpen])
+  useEffect(() => {
+    if (!stacked) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      if (!sidebarOpen && !detailsOpen) return
+      closeDrawers()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => { window.removeEventListener('keydown', onKeyDown) }
+  }, [stacked, sidebarOpen, detailsOpen, closeDrawers])
+
+  // Collapsed mirrors the panel being visually closed in both modes: the
+  // desktop/rail grid and the stacked drawer.
+  const sidebarCollapsedAttr = stacked ? !sidebarOpen : sidebarCollapsed
+  const detailsCollapsedAttr = stacked ? !detailsOpen : cols.details === 0
+
   return (
     <div
       ref={frameRef}
       className={css.frame}
-      style={{ gridTemplateColumns: `${cols.sidebar}px minmax(0, 1fr) ${cols.details}px` }}
-      data-sidebar-collapsed={sidebarCollapsed || undefined}
-      data-details-collapsed={cols.details === 0 || undefined}
+      style={{ gridTemplateColumns: stacked ? 'minmax(0, 1fr)' : `${cols.sidebar}px minmax(0, 1fr) ${cols.details}px` }}
+      data-sidebar-collapsed={sidebarCollapsedAttr || undefined}
+      data-details-collapsed={detailsCollapsedAttr || undefined}
+      data-stacked={stacked || undefined}
+      data-sidebar-open={sidebarOpen || undefined}
+      data-details-open={detailsOpen || undefined}
       data-dragging={dragging || undefined}
     >
-      <div className={css.sidebarCol}>
+      <div className={css.sidebarCol} style={stacked ? { width: sidebarDrawerWidth } : undefined}>
         {/* Render-site slot call with live concession output: a closed
             sidebar keeps the mounted slot at the compact-rail width, and the
             component sees its rendered state as owner params decided here
             (collapsed follows the resolved rail, so a derived auto-collapse
-            renders the rail UI too). */}
-        {renderSlot('sidebar', {
-          collapsed: sidebarCollapsed,
-          width: cols.sidebar,
-        })}
+            renders the rail UI too). Stacked mode instead renders the full
+            content off-screen and slides the drawer over the center. */}
+        {renderSlot('sidebar', stacked
+          ? { collapsed: false, width: sidebarDrawerWidth }
+          : { collapsed: sidebarCollapsed, width: cols.sidebar })}
       </div>
       <>
         {/* Both column occupants stay at fixed tree positions from first
@@ -188,14 +236,31 @@ export function AppFrame({
             is session-maybe; the strict details entry naturally renders
             empty while no session is current. */}
         <CenterColumn>{renderSlot('conversation', {})}</CenterColumn>
-        <DetailsColumn>{renderSlot('details', {})}</DetailsColumn>
+        <DetailsColumn {...(stacked ? { width: detailsDrawerWidth } : {})}>{renderSlot('details', {})}</DetailsColumn>
       </>
+      {(sidebarOpen || detailsOpen) && (
+        <div className={css.mask} data-drawer-mask onClick={closeDrawers} />
+      )}
+      {stacked && !sidebarOpen && !detailsOpen && (
+        <button
+          type="button"
+          className={css.menuButton}
+          aria-label={t('sidebar.open')}
+          aria-haspopup="dialog"
+          onClick={() => { actions.toggleSidebar() }}
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+            <path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
       <div className={css.overlayLayer} data-shell-overlay>
         {renderSlot('shell.overlay', {})}
       </div>
-      {/* The collapsed rail is fixed-width: no resize handle while closed. */}
-      {!sidebarCollapsed && <DragHandle side="sidebar" left={cols.sidebar} onStart={onSidebarStart} onDrag={onSidebarDrag} onEnd={onDragEnd} />}
-      {cols.details > 0 && <DragHandle side="details" left={viewport - cols.details} onStart={onDetailsStart} onDrag={onDetailsDrag} onEnd={onDragEnd} />}
+      {/* The collapsed rail is fixed-width: no resize handle while closed.
+          Drawers have fixed widths, so stacked mode renders no handles. */}
+      {!stacked && !sidebarCollapsed && <DragHandle side="sidebar" left={cols.sidebar} onStart={onSidebarStart} onDrag={onSidebarDrag} onEnd={onDragEnd} />}
+      {!stacked && cols.details > 0 && <DragHandle side="details" left={viewport - cols.details} onStart={onDetailsStart} onDrag={onDetailsDrag} onEnd={onDragEnd} />}
     </div>
   )
 }

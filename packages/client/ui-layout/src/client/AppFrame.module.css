@@ -65,6 +65,19 @@
   transition: left var(--ds-transition-duration-slow) var(--ds-ease-in-out);
 }
 
+/* Touch hit area: the 8px strip grows a transparent 44px capture band (the
+   platform touch-target floor) without widening the visual strip or the
+   hover-reveal pill. Pseudo-elements are part of the element's hit box. */
+.handle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 44px;
+  transform: translateX(-50%);
+}
+
 .frame[data-dragging] .handle {
   transition: none;
 }
@@ -116,4 +129,81 @@
 
 .overlayLayer > * {
   pointer-events: auto;
+}
+
+/* ---- Stacked (mobile) drawer layout ----
+   The center is the only grid track; the sidebar and details columns leave
+   the grid flow and become overlay drawers that slide over it. The frame's
+   overflow clip hides each drawer off its edge while closed. */
+
+.frame[data-stacked] .sidebarCol {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 16;
+  max-width: 100%;
+  transform: translateX(-100%);
+  transition: transform var(--ds-transition-duration-slow) var(--ds-ease-in-out);
+}
+
+.frame[data-stacked] .detailsCol {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  z-index: 16;
+  max-width: 100%;
+  transform: translateX(100%);
+  transition: transform var(--ds-transition-duration-slow) var(--ds-ease-in-out);
+}
+
+.frame[data-stacked][data-sidebar-open] .sidebarCol {
+  transform: translateX(0);
+  box-shadow: var(--dsw-shadow-lv2);
+}
+
+.frame[data-stacked][data-details-open] .detailsCol {
+  transform: translateX(0);
+  box-shadow: var(--dsw-shadow-lv2);
+}
+
+/* Scrim under the open drawer; click closes. Above content (z auto) and the
+   menu trigger (14), below the drawers (16) and the shell overlay (20). */
+.mask {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  background: var(--dsw-alias-bg-mask-3);
+}
+
+/* Floating sidebar trigger, shown only in stacked mode while every drawer is
+   closed. 44px touch target; the shell overlay stays above it. */
+.menuButton {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 14;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: var(--dsw-alias-button-floating-fill);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-shadow-lv2);
+  cursor: pointer;
+}
+
+.menuButton:hover {
+  background: var(--dsw-alias-button-floating-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame[data-stacked] .sidebarCol,
+  .frame[data-stacked] .detailsCol {
+    transition: none;
+  }
 }

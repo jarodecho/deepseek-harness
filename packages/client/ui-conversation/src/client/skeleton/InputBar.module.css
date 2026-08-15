@@ -286,6 +286,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   /* 2px moved from the bottom pad to the top: the whole control row sits 2px
      lower in the card (it read too high against the textarea) while the card
@@ -321,12 +322,16 @@
 .trailing {
   flex: none;
   gap: 12px;
+  /* Right-aligned even after the row wraps (the send cluster sits on its own
+     line at the bottom-right of a narrow card). */
+  margin-left: auto;
 }
 
 /* Attach circle (figma + control): 28px, selector fill, primary glyph. */
 .add {
   display: grid;
   place-items: center;
+  position: relative;
   flex: none;
   width: 28px;
   height: 28px;
@@ -349,6 +354,7 @@
 /* Plan / Read-only / model — native <select>, chip-like closed chrome
    (figma ToggleButton: 13/20 medium secondary, 12px chevron). */
 .select {
+  min-width: 0;
   max-width: 220px;
   height: 28px;
   padding: 0 20px 0 8px;
@@ -384,6 +390,7 @@
 .primary {
   display: grid;
   place-items: center;
+  position: relative;
   flex: none;
   width: 34px;
   height: 34px;
@@ -408,6 +415,20 @@
 .primary:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* Touch target: the 28px attach and 34px send circles grow a transparent
+   44px hit box (the platform touch-target floor) without changing their
+   visual size. Pseudo-elements are part of the element's hit box. */
+.add::before,
+.primary::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
 }
 
 .retry {

@@ -11,11 +11,11 @@
  * resizes are driven through the ResizeObserver stub.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import { AppFrame } from '@deepseek-ai/dsh-client-ui-layout/src/client/AppFrame.tsx'
 import type { AppFrameProps } from '@deepseek-ai/dsh-client-ui-layout/src/client/AppFrame.tsx'
-import { SIDEBAR_COLLAPSED } from '@deepseek-ai/dsh-client-ui-layout/src/client/columns.ts'
+import { SIDEBAR_COLLAPSED, DETAILS_MAX, SIDEBAR_MAX } from '@deepseek-ai/dsh-client-ui-layout/src/client/columns.ts'
 import { createLayoutStore } from '@deepseek-ai/dsh-client-ui-layout/src/client/stores.ts'
 import type {
   SessionId, SessionListState, WorkspaceListState,
@@ -33,6 +33,10 @@ const baselinesReady = { current: true }
 // parameter stays contract-checked.
 const SessionProviderStub: AppFrameProps['SessionProvider'] = ({ children, empty }) =>
   selectedSession.current === undefined ? <>{empty?.() ?? null}</> : <>{children(selectedSession.current)}</>
+
+// Locale seat stub: the frame chrome's aria-label resolves through the real
+// dictionary in production; tests only need the key to pass through.
+const t = ((key: string) => key) as AppFrameProps['t']
 
 
 /** Observer stub: captures the callback so tests can fire resizes manually. */
@@ -88,6 +92,7 @@ function mountFrame() {
       useSessions={useSessions}
       useWorkspaces={((sel: (s: WorkspaceListState) => unknown) => sel(workspaceState)) as never}
       SessionProvider={SessionProviderStub}
+      t={t}
     />
   )
   const utils = render(element())
@@ -325,6 +330,83 @@ describe('AppFrame — narrow-viewport auto-collapse', () => {
     frameWidth = 1920
     act(() => { fireResize?.(); vi.advanceTimersByTime(20) })
     expect(tracks(frame)).toEqual([400, 0])
+  })
+})
+
+describe('AppFrame — stacked drawers', () => {
+  it('stacks below the breakpoint: single-track center, no drag handles', () => {
+    frameWidth = 400
+    const { frame } = mountFrame()
+    expect(frame.style.gridTemplateColumns).toBe('minmax(0, 1fr)')
+    expect(frame.hasAttribute('data-stacked')).toBe(true)
+    expect(frame.hasAttribute('data-sidebar-open')).toBe(false)
+    expect(frame.hasAttribute('data-details-open')).toBe(false)
+    expect(frame.querySelectorAll('[class*="handle"]')).toHaveLength(0)
+  })
+
+  it('renders the sidebar slot full-width inside the off-screen drawer', () => {
+    frameWidth = 400
+    const { slotCalls } = mountFrame()
+    expect(slotCalls.filter(c => c.key === 'sidebar').at(-1)!.props)
+      .toEqual({ collapsed: false, width: Math.round(Math.min(SIDEBAR_MAX, 400 * 0.85)) })
+  })
+
+  it('the menu trigger opens the sidebar drawer and disappears while it is open', () => {
+    frameWidth = 400
+    const { frame, instance } = mountFrame()
+    const trigger = frame.querySelector<HTMLButtonElement>('button[aria-label="sidebar.open"]')!
+    expect(trigger).toBeTruthy()
+    fireEvent.click(trigger)
+    expect(frame.hasAttribute('data-sidebar-open')).toBe(true)
+    expect(frame.querySelector('button[aria-label="sidebar.open"]')).toBeNull()
+    // The drawer owns its own close control (the sidebar slot's toggle).
+    act(() => { instance.actions.toggleSidebar() })
+    expect(frame.hasAttribute('data-sidebar-open')).toBe(false)
+  })
+
+  it('the details drawer opens on openDetails and closes on closeDetails', () => {
+    frameWidth = 400
+    const { frame, instance } = mountFrame()
+    expect(frame.hasAttribute('data-details-open')).toBe(false)
+    act(() => { instance.actions.openDetails() })
+    expect(frame.hasAttribute('data-details-open')).toBe(true)
+    const detailsCol = frame.querySelector<HTMLElement>('[class*="detailsCol"]')!
+    expect(detailsCol.style.width).toBe(`${Math.round(Math.min(DETAILS_MAX, 400 * 0.9))}px`)
+    // The details subtree stays mounted while closed (as in the desktop grid).
+    act(() => { instance.actions.closeDetails() })
+    expect(frame.hasAttribute('data-details-open')).toBe(false)
+  })
+
+  it('shows the mask while any drawer is open and closes all drawers on click', () => {
+    frameWidth = 400
+    const { frame, instance } = mountFrame()
+    expect(frame.querySelector('[data-drawer-mask]')).toBeNull()
+    act(() => { instance.actions.toggleSidebar() })
+    act(() => { instance.actions.openDetails() })
+    const mask = frame.querySelector('[data-drawer-mask]')!
+    expect(mask).toBeTruthy()
+    fireEvent.click(mask)
+    expect(frame.hasAttribute('data-sidebar-open')).toBe(false)
+    expect(frame.hasAttribute('data-details-open')).toBe(false)
+    expect(frame.querySelector('[data-drawer-mask]')).toBeNull()
+  })
+
+  it('Escape closes any open drawer and is a no-op while all are closed', () => {
+    frameWidth = 400
+    const { frame, instance } = mountFrame()
+    act(() => { instance.actions.toggleSidebar() })
+    expect(frame.hasAttribute('data-sidebar-open')).toBe(true)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(frame.hasAttribute('data-sidebar-open')).toBe(false)
+    // Details drawer closes through the same key.
+    act(() => { instance.actions.openDetails() })
+    expect(frame.hasAttribute('data-details-open')).toBe(true)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(frame.hasAttribute('data-details-open')).toBe(false)
+    // A non-Escape key leaves the layout untouched.
+    act(() => { instance.actions.toggleSidebar() })
+    fireEvent.keyDown(window, { key: 'a' })
+    expect(frame.hasAttribute('data-sidebar-open')).toBe(true)
   })
 })
 

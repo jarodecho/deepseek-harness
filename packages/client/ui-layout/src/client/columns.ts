@@ -31,6 +31,12 @@ export const SIDEBAR_COLLAPSED = 56
  * LG breakpoint); a manual toggle below it re-expands over the squeezed center
  * (stores.ts narrowExpanded). */
 export const SIDEBAR_AUTO_COLLAPSE = 1024
+/** Viewport width below which the three-column grid stops being expressible and
+ * the frame stacks: the center fills the viewport and the sidebar/details
+ * render as overlay drawers (AppFrame). Tied to CENTER_MIN — below it the
+ * concession chain cannot hold the center floor even with the sidebar
+ * collapsed to the rail. */
+export const STACK_BREAKPOINT = 640
 /** Details drag clamp floor. */
 export const DETAILS_MIN = 300
 /** Details drag clamp ceiling. */
